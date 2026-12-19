@@ -14,45 +14,54 @@ export default async function handler(req, res) {
         const { searchParams } = new URL(req.url, `http://${req.headers.host}`);
         let incomingId = searchParams.get('id');
 
-        if (!incomingId) {
+        if (!incomingId || !String(incomingId).trim()) {
             return res.status(200).json({ authorized: false, error: "ID parameters clear nahi hain" });
         }
 
         const projectID = "reactions-maker-site";
-        const dbURL = `https://${projectID}-default-rtdb.firebaseio.com/users.json`;
+        const usersURL = `https://${projectID}-default-rtdb.firebaseio.com/users.json`;
+        const manuURL = `https://${projectID}-default-rtdb.firebaseio.com/manu.json`;
 
-        // Bina kisi package ke direct native fetch use kiya
-        const response = await fetch(dbURL);
-        
-        if (!response.ok) {
+        // Dono collections parallel fetch
+        const [usersRes, manuRes] = await Promise.all([
+            fetch(usersURL),
+            fetch(manuURL)
+        ]);
+
+        if (!usersRes.ok || !manuRes.ok) {
             return res.status(200).json({ authorized: false, error: "Firebase connection issue" });
         }
 
-        const allUsers = await response.json();
-        let isRegisteredUser = false;
+        const [allUsers, allManu] = await Promise.all([
+            usersRes.json(),
+            manuRes.json()
+        ]);
 
-        if (allUsers) {
-            // Poore object ko depth mein loop kiya jo aapne format diya tha
-            for (let key in allUsers) {
-                if (allUsers[key] && String(allUsers[key].id) === String(incomingId).trim()) {
-                    if (allUsers[key].status === "active") {
-                        isRegisteredUser = true;
-                    }
-                    break;
+        const targetId = String(incomingId).trim();
+
+        const isActiveInCollection = (collection) => {
+            if (!collection || typeof collection !== 'object') return false;
+            for (const key in collection) {
+                const entry = collection[key];
+                if (entry && String(entry.id).trim() === targetId) {
+                    return entry.status === "active";
                 }
             }
-        }
+            return false;
+        };
 
-        // ─── UPGRADE LOGIC HERE ───
-        if (isRegisteredUser) {
-            // Agar user active (true) hai, to sirf "F" string return hogi bina JSON format ke
-            res.setHeader('Content-Type', 'text/plain');
+        const inUsers = isActiveInCollection(allUsers);
+        const inManu = isActiveInCollection(allManu);
+
+        // Sirf aik mein active ho to "F", dono mein ho ya dono mein na ho to false
+        const isAuthorized = (inUsers || inManu) && !(inUsers && inManu);
+
+        if (isAuthorized) {
+            res.setHeader('Content-Type', 'text/plain; charset=utf-8');
             return res.status(200).send("F");
-        } else {
-            // Agar user false hai, to standard false JSON return hoga
-            return res.status(200).json({ authorized: false });
         }
 
+        return res.status(200).json({ authorized: false });
     } catch (error) {
         return res.status(200).json({ authorized: false, error: error.message });
     }
