@@ -20,7 +20,7 @@ export default async function handler(req, res) {
 
         const projectID = "reactions-maker-site";
         const usersURL = `https://${projectID}-default-rtdb.firebaseio.com/users.json`;
-        const manuURL = `https://${projectID}-default-rtdb.firebaseio.com/manu.json`;
+        const manuURL = `https://${projectID}-default-rtdb.firebaseio.com/mini-users.json`;
 
         // Dono collections parallel fetch
         const [usersRes, manuRes] = await Promise.all([
